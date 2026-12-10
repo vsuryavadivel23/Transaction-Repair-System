@@ -1,0 +1,9 @@
+target/
+data/
+# local credentials (e.g. config/application-oracle.yml)
+config/
+*.log
+.idea/
+*.iml
+.vscode/
+.DS_Store

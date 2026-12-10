@@ -1,0 +1,24 @@
+# Activate with:  --spring.profiles.active=oracle   (or SPRING_PROFILES_ACTIVE=oracle)
+# Connection details come from environment variables so no credentials live in the repo:
+#   ORACLE_URL       e.g. jdbc:oracle:thin:@//dbhost:1521/ORCLPDB1
+#   ORACLE_USER      schema owner, e.g. REPAIR
+#   ORACLE_PASSWORD
+spring:
+  datasource:
+    url: ${ORACLE_URL}
+    username: ${ORACLE_USER}
+    password: ${ORACLE_PASSWORD}
+    driver-class-name: oracle.jdbc.OracleDriver
+    hikari:
+      maximum-pool-size: 10
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-oracle.sql
+      separator: /            # each statement is a PL/SQL block ending in "/"
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  h2:
+    console:
+      enabled: false

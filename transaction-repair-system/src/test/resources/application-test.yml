@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:repairdb-test;DB_CLOSE_DELAY=-1
+
+app:
+  retry:
+    max-auto-retries: 2
+    initial-backoff: 500ms
+    backoff-multiplier: 1.0
+    poll-interval-ms: 200
+    stuck-processing-threshold: 1h
+  integration:
+    connect-timeout-ms: 500
+    read-timeout-ms: 400

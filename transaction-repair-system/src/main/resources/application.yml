@@ -1,0 +1,42 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: transaction-repair-system
+  datasource:
+    # File-based so parked transactions survive an application restart.
+    url: jdbc:h2:file:./data/repairdb;AUTO_SERVER=TRUE
+    username: sa
+    password:
+  sql:
+    init:
+      mode: always            # runs schema.sql (CREATE TABLE IF NOT EXISTS ...)
+  jpa:
+    hibernate:
+      ddl-auto: validate      # schema.sql is the source of truth; Hibernate only checks it
+    open-in-view: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+app:
+  retry:
+    # Automatic retries apply only to TECHNICAL / DOWNSTREAM failures.
+    # DATA_MISSING always waits for a manual release.
+    max-auto-retries: 3
+    initial-backoff: 30s
+    backoff-multiplier: 2.0
+    poll-interval-ms: 5000
+    stuck-processing-threshold: 2m
+  integration:
+    # Leave blank to call the mock systems hosted by this same application.
+    code-service-base-url:
+    downstream-base-url:
+    connect-timeout-ms: 1000
+    read-timeout-ms: 2000
+
+logging:
+  level:
+    com.repair: INFO

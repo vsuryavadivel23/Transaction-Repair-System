@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transaction Repair Console</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #fff; --ink: #1d2330; --muted: #6b7385; --line: #e3e6ec;
+    --accent: #2f5bea; --ok: #1f8a4c; --warn: #b7791f; --bad: #c53030; --info: #6b46c1;
+    --ok-bg: #e6f4ec; --warn-bg: #fdf3e1; --bad-bg: #fde8e8; --info-bg: #efe9fb; --neutral-bg: #eef0f4;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: #1d2330; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header .sub { color: #aab2c5; font-size: 13px; }
+  header .operator { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  header input { background: #2b3344; border: 1px solid #3c465c; color: #fff; }
+  main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 20px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+  h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
+  h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+  label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px; }
+  input, select { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 0; }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; white-space: nowrap; }
+  button.secondary { background: #fff; color: var(--accent); }
+  button.danger { background: var(--bad); border-color: var(--bad); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .row > div { display: flex; flex-direction: column; }
+  .stats { display: flex; gap: 12px; flex-wrap: wrap; }
+  .stat { flex: 1; min-width: 150px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: #fff; }
+  .stat .n { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat .l { color: var(--muted); font-size: 12px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.clickable { cursor: pointer; } tr.clickable:hover td { background: #f8f9fc; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .muted { color: var(--muted); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
+  .SENT, .RESOLVED { background: var(--ok-bg); color: var(--ok); }
+  .PARKED, .OPEN, .DATA_MISSING { background: var(--bad-bg); color: var(--bad); }
+  .TECHNICAL, .DOWNSTREAM, .RETRYING { background: var(--warn-bg); color: var(--warn); }
+  .PROCESSING, .RELEASED, .RECEIVED { background: var(--info-bg); color: var(--info); }
+  .action { font-size: 12px; color: var(--ink); max-width: 280px; }
+  .toggle { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+  .toggle input { width: 16px; height: 16px; }
+  .empty { color: var(--muted); padding: 18px 0; text-align: center; }
+  #toast { position: fixed; bottom: 20px; right: 20px; max-width: 420px; padding: 10px 14px; border-radius: 8px; background: #1d2330; color: #fff; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; } #toast.err { background: var(--bad); }
+  dialog { border: none; border-radius: 12px; padding: 0; width: min(860px, 94vw); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(20,24,35,.45); }
+  .dlg-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+  .dlg-body { padding: 14px 18px; max-height: 70vh; overflow: auto; }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { display: grid; grid-template-columns: 150px 140px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  @media (max-width: 640px) { .timeline li { grid-template-columns: 1fr; } }
+  .codes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Transaction Repair Console</h1>
+    <div class="sub">Parked transactions from failed getCode / downstream calls</div>
+  </div>
+  <div class="operator">
+    <label for="operator" style="color:#aab2c5;margin:0">Signed in as</label>
+    <input id="operator" placeholder="your user id" size="14">
+  </div>
+</header>
+
+<main>
+  <div class="stats" id="stats"></div>
+
+  <section>
+    <h2>Repair queue <small>auto-refreshes every 2 s</small></h2>
+    <div class="row" style="margin-bottom:12px">
+      <div><label for="f-view">Show</label>
+        <select id="f-view">
+          <option value="active">Needs attention / in flight</option>
+          <option value="open">Open only</option>
+          <option value="all">All, including resolved</option>
+        </select></div>
+      <div><label for="f-cat">Reason</label>
+        <select id="f-cat"><option value="">Any</option><option>DATA_MISSING</option><option>TECHNICAL</option><option>DOWNSTREAM</option></select></div>
+      <div><label for="f-cust">Customer</label><input id="f-cust" placeholder="customer id" size="12"></div>
+      <div style="flex:1;min-width:200px"><label for="release-comment">Release comment (stored in audit trail)</label>
+        <input id="release-comment" placeholder="e.g. Code created per ticket SUP-123"></div>
+      <button id="btn-bulk" disabled>Release selected</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th><input type="checkbox" id="chk-all" aria-label="Select all releasable"></th>
+        <th>Transaction</th><th>Customer</th><th>Amount</th><th>Status</th><th>Why it failed</th>
+        <th>Attempts</th><th>What to do</th><th>Last release</th><th></th>
+      </tr></thead>
+      <tbody id="repairs"></tbody>
+    </table></div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>1. Simulate a mobile transaction</h2>
+      <div class="row">
+        <div><label for="n-cust">Customer id</label><input id="n-cust" value="CUST-1001" size="14"></div>
+        <div><label for="n-amt">Amount</label><input id="n-amt" value="1250.00" size="9"></div>
+        <div><label for="n-cur">Currency</label><input id="n-cur" value="INR" size="4"></div>
+        <button id="btn-send">Submit</button>
+      </div>
+      <p class="muted" style="margin:10px 0 0">Customers with a code: <span id="seeded"></span>. Any other id fails with <b>DATA_MISSING</b>.</p>
+    </section>
+
+    <section>
+      <h2>2. External systems</h2>
+      <div class="toggle"><input type="checkbox" id="t-code"><label for="t-code" style="margin:0;color:var(--ink)">getCode API outage (HTTP 503 &rarr; TECHNICAL)</label></div>
+      <div class="toggle"><input type="checkbox" id="t-slow"><label for="t-slow" style="margin:0;color:var(--ink)">getCode API slow (5 s &gt; 2 s timeout &rarr; TECHNICAL)</label></div>
+      <div class="toggle"><input type="checkbox" id="t-down"><label for="t-down" style="margin:0;color:var(--ink)">Downstream outage (&rarr; DOWNSTREAM)</label></div>
+      <div class="row" style="margin-top:8px">
+        <div><label for="c-cust">Code Admin app: create code for customer</label><input id="c-cust" placeholder="customer id" size="16"></div>
+        <button class="secondary" id="btn-code">Create code</button>
+      </div>
+    </section>
+  </div>
+
+  <section>
+    <h2>All transactions <small>click a row for its audit trail</small></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Created</th><th>Transaction</th><th>Customer</th><th>Amount</th><th>Status</th><th>Code</th><th>Downstream ref</th></tr></thead>
+      <tbody id="txs"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-head"><strong id="dlg-title">Audit trail</strong><button class="secondary" id="dlg-close">Close</button></div>
+  <div class="dlg-body"><ul class="timeline" id="dlg-list"></ul></div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pill = (v) => v ? `<span class="pill ${esc(v)}">${esc(v.replace('_', ' '))}</span>` : '';
+const short = (id) => esc(id.slice(0, 8));
+const time = (t) => t ? new Date(t).toLocaleTimeString() : '';
+const dateTime = (t) => t ? new Date(t).toLocaleString() : '';
+const money = (a, c) => `${Number(a).toLocaleString(undefined, {minimumFractionDigits: 2})} ${esc(c)}`;
+const selected = new Set();
+
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+function toast(msg, isErr) {
+  const t = $('toast'); t.textContent = msg; t.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 3500);
+}
+
+async function api(path, opts = {}) {
+  const headers = {'Content-Type': 'application/json', ...(opts.headers || {})};
+  const res = await fetch(path, {...opts, headers});
+  const body = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+  if (!res.ok) throw new Error(body?.detail || `HTTP ${res.status}`);
+  return body;
+}
+
+function operator() {
+  const op = $('operator').value.trim();
+  if (!op) { toast('Enter your user id (top right) first; releases are audited per operator.', true); $('operator').focus(); }
+  return op;
+}
+
+async function release(ids) {
+  const op = operator(); if (!op) return;
+  const comment = $('release-comment').value.trim();
+  try {
+    if (ids.length === 1) {
+      await api(`/api/repairs/${ids[0]}/release`, {method: 'POST', headers: {'X-User': op}, body: JSON.stringify({comment})});
+      toast(`Released ${ids[0].slice(0, 8)} for re-processing`);
+    } else {
+      const results = await api('/api/repairs/release', {method: 'POST', headers: {'X-User': op}, body: JSON.stringify({transactionIds: ids, comment})});
+      const ok = results.filter(r => r.released).length;
+      toast(`Released ${ok} of ${results.length}` + (ok < results.length ? ' (others were no longer parked)' : ''), ok < results.length);
+    }
+    selected.clear();
+  } catch (e) { toast(e.message, true); }
+  refresh();
+}
+
+async function refreshRepairs() {
+  const q = new URLSearchParams({view: $('f-view').value});
+  if ($('f-cat').value) q.set('category', $('f-cat').value);
+  if ($('f-cust').value.trim()) q.set('customerId', $('f-cust').value.trim());
+  const rows = await api('/api/repairs?' + q);
+  const releasable = new Set(rows.filter(r => r.releasable).map(r => r.transactionId));
+  [...selected].forEach(id => releasable.has(id) || selected.delete(id));
+  $('repairs').innerHTML = rows.length ? rows.map(r => `
+    <tr>
+      <td><input type="checkbox" data-id="${esc(r.transactionId)}" ${r.releasable ? '' : 'disabled'} ${selected.has(r.transactionId) ? 'checked' : ''} aria-label="select"></td>
+      <td class="mono"><a href="#" data-audit="${esc(r.transactionId)}">${short(r.transactionId)}</a></td>
+      <td>${esc(r.customerId)}</td>
+      <td>${money(r.amount, r.currency)}</td>
+      <td>${pill(r.state)}</td>
+      <td>${pill(r.failureCategory)} <span class="mono">${esc(r.failureCode)}</span><div class="muted" style="font-size:12px;max-width:300px">${esc(r.failureMessage)}</div></td>
+      <td>${r.attemptCount}${r.nextRetryAt ? `<div class="muted" style="font-size:12px">next ${time(r.nextRetryAt)}</div>` : ''}</td>
+      <td class="action">${esc(r.actionRequired)}</td>
+      <td style="font-size:12px">${r.releasedBy ? `${esc(r.releasedBy)}<div class="muted">${time(r.releasedAt)}</div>` : '<span class="muted">-</span>'}</td>
+      <td>${r.releasable ? `<button data-release="${esc(r.transactionId)}">Release</button>` : ''}</td>
+    </tr>`).join('') : `<tr><td colspan="10" class="empty">Nothing parked. Submit a transaction for an unknown customer, or switch on an outage.</td></tr>`;
+  $('btn-bulk').disabled = selected.size === 0;
+  $('btn-bulk').textContent = selected.size ? `Release selected (${selected.size})` : 'Release selected';
+}
+
+async function refreshStats() {
+  const [s, txs] = await Promise.all([api('/api/repairs/summary'), api('/api/transactions')]);
+  const sent = txs.filter(t => t.status === 'SENT').length;
+  const inflight = txs.filter(t => t.status === 'PROCESSING' || t.status === 'RECEIVED').length;
+  const stat = (n, l) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  $('stats').innerHTML = stat(s.DATA_MISSING, 'Open: missing customer code')
+    + stat(s.TECHNICAL, 'Open: getCode technical failure')
+    + stat(s.DOWNSTREAM, 'Open: downstream failure')
+    + stat(inflight, 'Processing now') + stat(sent, 'Delivered downstream');
+  $('txs').innerHTML = txs.length ? txs.slice(0, 50).map(t => `
+    <tr class="clickable" data-audit="${esc(t.id)}">
+      <td>${time(t.createdAt)}</td><td class="mono">${short(t.id)}</td><td>${esc(t.customerId)}</td>
+      <td>${money(t.amount, t.currency)}</td><td>${pill(t.status)}</td>
+      <td class="mono">${esc(t.customerCode || '')}</td><td class="mono">${esc(t.downstreamRef || '')}</td>
+    </tr>`).join('') : `<tr><td colspan="7" class="empty">No transactions yet.</td></tr>`;
+}
+
+async function refreshSimulation() {
+  const s = await api('/api/simulation');
+  $('t-code').checked = s.codeServiceOutage;
+  $('t-slow').checked = s.codeServiceLatencyMs > 0;
+  $('t-down').checked = s.downstreamOutage;
+  $('seeded').innerHTML = Object.keys(s.customerCodes).sort().map(c => `<span class="mono">${esc(c)}</span>`).join(', ');
+}
+
+async function refresh() {
+  try { await Promise.all([refreshRepairs(), refreshStats(), refreshSimulation()]); }
+  catch (e) { toast('Refresh failed: ' + e.message, true); }
+}
+
+async function showAudit(id) {
+  const events = await api(`/api/transactions/${id}/audit`);
+  $('dlg-title').textContent = `Audit trail - ${id}`;
+  $('dlg-list').innerHTML = events.map(e => `
+    <li><span class="muted">${dateTime(e.occurredAt)}</span>
+        <span><b>${esc(e.eventType)}</b><br><span class="muted">by ${esc(e.actor)}</span></span>
+        <span>${e.fromStatus || e.toStatus ? `${pill(e.fromStatus)} &rarr; ${pill(e.toStatus)}<br>` : ''}${esc(e.details)}</span></li>`).join('');
+  $('dlg').showModal();
+}
+
+// ---- events ---------------------------------------------------------------------------------
+$('operator').value = load('operator') || '';
+$('operator').addEventListener('change', e => store('operator', e.target.value.trim()));
+['f-view', 'f-cat'].forEach(id => $(id).addEventListener('change', refreshRepairs));
+$('f-cust').addEventListener('input', refreshRepairs);
+
+$('btn-send').addEventListener('click', async () => {
+  try {
+    const t = await api('/api/transactions', {method: 'POST', body: JSON.stringify({
+      clientReference: 'APP-' + crypto.randomUUID(), customerId: $('n-cust').value.trim(),
+      amount: $('n-amt').value, currency: $('n-cur').value.trim()})});
+    toast(`Transaction ${t.id.slice(0, 8)} accepted`);
+  } catch (e) { toast(e.message, true); }
+  setTimeout(refresh, 300);
+});
+
+$('btn-code').addEventListener('click', async () => {
+  const c = $('c-cust').value.trim(); if (!c) return;
+  try { const r = await api('/api/simulation/codes', {method: 'POST', body: JSON.stringify({customerId: c})});
+        toast(`Code ${r.code} created for ${r.customerId}. Now release its parked transactions.`);
+        $('f-cust').value = c; } catch (e) { toast(e.message, true); }
+  refresh();
+});
+
+$('t-code').addEventListener('change', e => api('/api/simulation/code-service', {method: 'POST', body: JSON.stringify({outage: e.target.checked})}).then(refresh));
+$('t-slow').addEventListener('change', e => api('/api/simulation/code-service', {method: 'POST', body: JSON.stringify({latencyMs: e.target.checked ? 5000 : 0})}).then(refresh));
+$('t-down').addEventListener('change', e => api('/api/simulation/downstream', {method: 'POST', body: JSON.stringify({outage: e.target.checked})}).then(refresh));
+
+document.addEventListener('click', e => {
+  const rel = e.target.closest('[data-release]'); if (rel) { release([rel.dataset.release]); return; }
+  const aud = e.target.closest('[data-audit]'); if (aud) { e.preventDefault(); showAudit(aud.dataset.audit); }
+});
+$('repairs').addEventListener('change', e => {
+  if (e.target.dataset.id) { e.target.checked ? selected.add(e.target.dataset.id) : selected.delete(e.target.dataset.id); refreshRepairs(); }
+});
+$('chk-all').addEventListener('change', e => {
+  document.querySelectorAll('#repairs input[data-id]:not(:disabled)').forEach(c => e.target.checked ? selected.add(c.dataset.id) : selected.delete(c.dataset.id));
+  refreshRepairs();
+});
+$('btn-bulk').addEventListener('click', () => release([...selected]));
+$('dlg-close').addEventListener('click', () => $('dlg').close());
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
